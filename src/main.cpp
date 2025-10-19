@@ -5,7 +5,7 @@
 #include "time.h"
 #include "FS.h"
 #include "SPIFFS.h"
-#include <WebServer.h>  // Biblioteca para servidor HTTP
+#include <WebServer.h>
 
 // ---- CONFIGURAÇÕES DO SENSOR ----
 #define DHTPIN 4
@@ -24,7 +24,7 @@ const char* topic = "emanuel/esp";
 // ---- CLIENTES ----
 WiFiClient espClient;
 PubSubClient client(espClient);
-WebServer server(80); // Porta padrão HTTP
+WebServer server(80);
 
 // ---- CONFIGURAÇÃO DE TEMPO NTP ----
 const char* ntpServer = "pool.ntp.org";
@@ -85,7 +85,7 @@ void salvarCSV(String dataHora, float temp, float umi) {
   Serial.println("Leitura salva no CSV com sucesso!");
 }
 
-// Handler para baixar o CSV
+// Endpoint: Baixar arquivo CSV
 void handleDownload() {
   if (!SPIFFS.exists("/leituras.csv")) {
     server.send(404, "text/plain", "Arquivo CSV não encontrado.");
@@ -100,6 +100,38 @@ void handleDownload() {
 
   server.streamFile(file, "text/csv");
   file.close();
+}
+
+// Endpoint: Excluir arquivo CSV
+void handleDelete() {
+  if (!SPIFFS.exists("/leituras.csv")) {
+    server.send(404, "text/plain", "Arquivo CSV não existe.");
+    return;
+  }
+
+  if (SPIFFS.remove("/leituras.csv")) {
+    server.send(200, "text/plain", "Arquivo CSV excluído com sucesso!");
+    Serial.println("Arquivo CSV removido manualmente pelo usuário.");
+    
+    // Recria o arquivo vazio com cabeçalho
+    File file = SPIFFS.open("/leituras.csv", FILE_WRITE);
+    if (file) {
+      file.println("data_hora,temperatura,umidade");
+      file.close();
+    }
+  } else {
+    server.send(500, "text/plain", "Falha ao excluir o arquivo CSV.");
+  }
+}
+
+// Endpoint: Página inicial informativa
+void handleRoot() {
+  String html = "<html><body style='font-family:sans-serif;text-align:center;margin-top:40px'>";
+  html += "<h2>Servidor ESP32 - Leituras DHT11</h2>";
+  html += "<p><a href=\"/download\">📥 Baixar arquivo CSV</a></p>";
+  html += "<p><a href=\"/delete\" onclick=\"return confirm('Deseja realmente excluir o arquivo CSV?')\">🗑️ Excluir arquivo CSV</a></p>";
+  html += "<hr><small>IP do ESP: " + WiFi.localIP().toString() + "</small></body></html>";
+  server.send(200, "text/html", html);
 }
 
 void setup() {
@@ -126,12 +158,9 @@ void setup() {
   configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
 
   // ---- CONFIGURA SERVIDOR HTTP ----
-  server.on("/", []() {
-    server.send(200, "text/plain",
-                "Servidor ativo! Use /download para baixar o arquivo CSV.");
-  });
+  server.on("/", handleRoot);
   server.on("/download", handleDownload);
-
+  server.on("/delete", handleDelete);
   server.begin();
   Serial.println("Servidor HTTP iniciado!");
 }
