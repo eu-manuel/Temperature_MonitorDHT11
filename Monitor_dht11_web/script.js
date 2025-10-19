@@ -2,6 +2,7 @@
 const TOPIC = "emanuel/esp";
 const BROKER = "wss://broker.hivemq.com:8884/mqtt"; // WebSocket seguro do HiveMQ
 const clientId = "webclient-" + Math.random().toString(16).slice(2,10);
+const ESP_IP = "192.168.15.102"; // IP do ESP32 na rede local
 
 // ELEMENTOS
 const statusEl = document.getElementById("mqtt-status");
@@ -137,5 +138,34 @@ client.on('message', (topic, message) => {
     // se quiser ver raw em tela:
     // debugEl.style.display = "block";
     // debugEl.textContent = message.toString();
+  }
+});
+
+
+
+
+// Botão de download
+document.getElementById("btnDownload").addEventListener("click", () => {
+  const url = `http://${ESP_IP}/download`;
+  // cria link temporário para forçar download
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "leituras.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+// Botão de deletar
+document.getElementById("btnDelete").addEventListener("click", async () => {
+  if (!confirm("Deseja realmente excluir o arquivo CSV do ESP?")) return;
+
+  try {
+    const res = await fetch(`http://${ESP_IP}/delete`);
+    const text = await res.text();
+    alert(text); // mostra resposta do ESP
+  } catch (err) {
+    console.error(err);
+    alert("Falha ao conectar com o ESP para deletar o CSV");
   }
 });
