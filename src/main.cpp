@@ -1,11 +1,14 @@
-#include <WiFi.h>              // ou <ESP8266WiFi.h> se estiver usando um ESP8266
+#include <WiFi.h>
 #include <PubSubClient.h>
 #include <DHT.h>
 #include <ArduinoJson.h>
 #include "time.h"
+#include "FS.h"
+#include "SPIFFS.h"
+#include <WebServer.h>  // Biblioteca para servidor HTTP
 
 // ---- CONFIGURAÇÕES DO SENSOR ----
-#define DHTPIN 4               // Pino onde o DHT11 está conectado
+#define DHTPIN 4
 #define DHTTYPE DHT11
 DHT dht(DHTPIN, DHTTYPE);
 
@@ -21,6 +24,7 @@ const char* topic = "emanuel/esp";
 // ---- CLIENTES ----
 WiFiClient espClient;
 PubSubClient client(espClient);
+WebServer server(80); // Porta padrão HTTP
 
 // ---- CONFIGURAÇÃO DE TEMPO NTP ----
 const char* ntpServer = "pool.ntp.org";
@@ -28,7 +32,6 @@ const long gmtOffset_sec = -10800; // GMT-3
 const int daylightOffset_sec = 0;
 
 void setup_wifi() {
-  delay(10);
   Serial.println();
   Serial.print("Conectando ao WiFi: ");
   Serial.println(ssid);
@@ -39,8 +42,7 @@ void setup_wifi() {
     Serial.print(".");
   }
 
-  Serial.println("");
-  Serial.println("WiFi conectado!");
+  Serial.println("\nWiFi conectado!");
   Serial.print("Endereço IP: ");
   Serial.println(WiFi.localIP());
 }
@@ -69,15 +71,69 @@ String getTimeNow() {
   return String(timeString);
 }
 
+// Função para salvar leitura em CSV
+void salvarCSV(String dataHora, float temp, float umi) {
+  File file = SPIFFS.open("/leituras.csv", FILE_APPEND);
+  if (!file) {
+    Serial.println("Erro ao abrir o arquivo CSV!");
+    return;
+  }
+
+  file.printf("%s,%.2f,%.2f\n", dataHora.c_str(), temp, umi);
+  file.close();
+
+  Serial.println("Leitura salva no CSV com sucesso!");
+}
+
+// Handler para baixar o CSV
+void handleDownload() {
+  if (!SPIFFS.exists("/leituras.csv")) {
+    server.send(404, "text/plain", "Arquivo CSV não encontrado.");
+    return;
+  }
+
+  File file = SPIFFS.open("/leituras.csv", FILE_READ);
+  if (!file) {
+    server.send(500, "text/plain", "Erro ao abrir o arquivo CSV.");
+    return;
+  }
+
+  server.streamFile(file, "text/csv");
+  file.close();
+}
+
 void setup() {
   Serial.begin(115200);
   dht.begin();
-  
+
+  // Inicia SPIFFS
+  if (!SPIFFS.begin(true)) {
+    Serial.println("Erro ao montar SPIFFS!");
+    return;
+  }
+
+  // Cria o arquivo CSV com cabeçalho, se não existir
+  if (!SPIFFS.exists("/leituras.csv")) {
+    File file = SPIFFS.open("/leituras.csv", FILE_WRITE);
+    if (file) {
+      file.println("data_hora,temperatura,umidade");
+      file.close();
+    }
+  }
+
   setup_wifi();
   client.setServer(mqtt_server, mqtt_port);
-
-  // Inicializa o NTP
   configTime(gmtOffset_sec, daylightOffset_sec, ntpServer);
+
+  // ---- CONFIGURA SERVIDOR HTTP ----
+  server.on("/", []() {
+    server.send(200, "text/plain",
+                "Servidor ativo! Use /download para baixar o arquivo CSV.");
+  });
+  server.on("/download", handleDownload);
+
+  server.begin();
+  Serial.println("Servidor HTTP iniciado!");
 }
 
 void loop() {
@@ -85,6 +141,7 @@ void loop() {
     reconnect();
   }
   client.loop();
+  server.handleClient();
 
   float h = dht.readHumidity();
   float t = dht.readTemperature();
@@ -95,22 +152,26 @@ void loop() {
     return;
   }
 
-  // Cria o JSON
+  String agora = getTimeNow();
+
+  // Envia via MQTT
   StaticJsonDocument<200> doc;
-  doc["data_hora"] = getTimeNow();
+  doc["data_hora"] = agora;
   doc["temperatura"] = t;
   doc["umidade"] = h;
 
   char jsonBuffer[256];
   serializeJson(doc, jsonBuffer);
-
-  // Publica no tópico
   client.publish(topic, jsonBuffer);
-  
+
+  // Mostra no monitor
   Serial.print("Publicado no tópico ");
   Serial.print(topic);
   Serial.print(": ");
   Serial.println(jsonBuffer);
 
-  delay(10000); // Envia a cada 10 segundos
+  // Salva localmente no CSV
+  salvarCSV(agora, t, h);
+
+  delay(10000); // A cada 10 segundos
 }
