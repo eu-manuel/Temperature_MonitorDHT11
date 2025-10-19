@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dashboard DHT11 - Emanuel</title>
+
+  <!-- CSS -->
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Bibliotecas -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Monitor DHT11</h1>
+      <div id="mqtt-status" class="status disconnected">Offline</div>
+    </header>
+
+    <section class="cards">
+      <div class="card">
+        <div class="card-title">Temperatura</div>
+        <div id="temp" class="card-value">-- °C</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Umidade</div>
+        <div id="umid" class="card-value">-- %</div>
+      </div>
+    </section>
+
+    <section class="charts">
+      <div class="chart-wrap">
+        <canvas id="chartTemp"></canvas>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chartUmid"></canvas>
+      </div>
+    </section>
+
+    <footer>
+      <div id="last-msg" class="muted">Última atualização: --</div>
+      <pre id="debug" class="debug"></pre>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
